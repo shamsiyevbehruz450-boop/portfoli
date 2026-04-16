@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PortFolio.uz</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400&family=DM+Mono:wght@300;400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- ═══════════════════════════════════════════════════════
+  FIREBASE REAL OAUTH — console.firebase.google.com dan sozlang
+  1. Yangi loyiha yarating
+  2. Authentication → Sign-in method → Google ✓ GitHub ✓ LinkedIn ✓ ni yoqing
+  3. GitHub uchun: github.com/settings/developers → OAuth App yarating
+  4. Quyidagi YOUR_... qiymatlarini o'zgartiring
+  Demo rejim: Firebase sozlanmasa — real pop-up oynasi ochilmaydi, local login ishlaydi
+══════════════════════════════════════════════════════════ -->
+<script type="module">
+  import { initializeApp }                           from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+  import { getAuth, GoogleAuthProvider, GithubAuthProvider,
+           OAuthProvider, signInWithPopup, signOut,
+           onAuthStateChanged, signInWithEmailAndPassword,
+           createUserWithEmailAndPassword, updateProfile }
+    from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+
+  const cfg = {
+    apiKey:            "YOUR_API_KEY",
+    authDomain:        "YOUR_PROJECT.firebaseapp.com",
+    projectId:         "YOUR_PROJECT_ID",
+    storageBucket:     "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId:             "YOUR_APP_ID"
+  };
+
+  let auth = null;
+  window.FIREBASE_READY = false;
+
+  try {
+    if (cfg.apiKey !== "YOUR_API_KEY") {
+      const app = initializeApp(cfg);
+      auth = getAuth(app);
+      window.FIREBASE_READY = true;
+      onAuthStateChanged(auth, user => {
+        if (user && window._oauthPending) {
+          window._oauthPending = false;
+          const u = { id:user.uid, name:user.displayName||user.email.split('@')[0],
+            email:user.email, avatar:user.photoURL||'',
+            role:'Creative Professional', bio:'', github:'', linkedin:'',
+            conns:[], views:0, joined:Date.now() };
+          _mergeAndLogin(u);
+        }
+      });
+    }
+  } catch(e) {}
+
+  window._FB = { auth, GoogleAuthProvider, GithubAuthProvider, OAuthProvider,
+    signInWithPopup, signOut, signInWithEmailAndPassword,
+    createUserWithEmailAndPassword, updateProfile };
+</script>
+
+<style>
+/* ─── TOKENS ─────────────────────────────────────────── */
+:root {
+  --ink:    #0a0a0e;
+  --ink2:   #12121a;
+  --ink3:   #1c1c28;
+  --glass:  rgba(18,18,26,.72);
+  --glassb: rgba(255,255,255,.06);
+  --edge:   rgba(255,255,255,.09);
+  --edge2:  rgba(255,255,255,.15);
+  --gold:   #c9a84c;
+  --gold2:  #f5d78e;
+  --violet: #8b5cf6;
+  --cyan:   #06b6d4;
+  --rose:   #f43f5e;
+  --pearl:  #f0ebe3;
+  --smoke:  #a09eb0;
+  --fog:    #5a5870;
+  --r: 16px; --rs: 10px;
+  --ff-display: 'Cormorant Garamond', Georgia, serif;
+  --ff-body:    'Outfit', sans-serif;
+  --ff-mono:    'DM Mono', monospace;
+}
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body {
+  font-family: var(--ff-body);
+  background: var(--ink);
+  color: var(--pearl);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+::selection { background: var(--gold); color: var(--ink); }
+
+/* ─── SCROLLBAR ────────────────────────────────────────── */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:var(--ink); }
+::-webkit-scrollbar-thumb { background:var(--fog); border-radius:2px; }
+
+/* ─── SCREENS ──────────────────────────────────────────── */
+.page { display:none; }
+.page.on { display:block; animation: pageIn .4s cubic-bezier(.22,1,.36,1); }
+@keyframes pageIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+
+/* ─── NAVBAR ───────────────────────────────────────────── */
+nav {
+  position: fixed; top:0; left:0; right:0; z-index:400;
+  height: 60px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 2rem;
+  background: rgba(10,10,14,.8);
+  backdrop-filter: blur(20px) saturate(1.4);
+  border-bottom: 1px solid var(--edge);
+}
+.logo {
+  font-family: var(--ff-display);
+  font-size: 22px; font-weight: 600; letter-spacing: .5px;
+  color: var(--gold2);
+  cursor: pointer;
+}
+.logo em { font-style:italic; color:var(--pearl); }
+.nbtns { display:flex; gap:8px; align-items:center; }
+.nb {
+  padding: 7px 18px; border-radius: 50px;
+  border: 1px solid var(--edge2); background: transparent;
+  color: var(--smoke); font-family: var(--ff-body); font-size:13px;
+  cursor: pointer; transition: .2s; letter-spacing:.3px;
+}
+.nb:hover { color:var(--pearl); border-color:var(--gold); background:rgba(201,168,76,.08); }
+.nb.gold { background:linear-gradient(135deg,var(--gold),#a07a30); color:var(--ink); border-color:transparent; font-weight:600; }
+.nb.gold:hover { background:linear-gradient(135deg,var(--gold2),var(--gold)); transform:translateY(-1px); }
+.nav-av {
+  width:34px; height:34px; border-radius:50%;
+  border:2px solid var(--gold); overflow:hidden; cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:700; font-size:13px;
+  background: linear-gradient(135deg,var(--violet),var(--rose));
+  color: #fff; transition:.2s;
+}
+.nav-av:hover { transform:scale(1.08); }
+.nav-av img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+
+/* ─── HERO ─────────────────────────────────────────────── */
+.hero {
+  position: relative; min-height: 100vh;
+  display: flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  text-align:center; padding:5rem 2rem 3rem;
+  overflow: hidden;
+}
+.hero-bg {
+  position:absolute; inset:0; z-index:0;
+  background-image: url('https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1600&q=80&fit=crop');
+  background-size:cover; background-position:center;
+  filter: brightness(.28) saturate(1.2);
+  transform: scale(1.04);
+  transition: transform 12s ease;
+}
+.hero:hover .hero-bg { transform:scale(1.0); }
+.hero-overlay {
+  position:absolute; inset:0; z-index:1;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 0%,  rgba(139,92,246,.22) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 50% at 80% 80%, rgba(201,168,76,.12) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 40% at 20% 70%, rgba(6,182,212,.1)   0%, transparent 55%),
+    linear-gradient(to bottom, rgba(10,10,14,0) 0%, rgba(10,10,14,.85) 100%);
+}
+.hero-noise {
+  position:absolute; inset:0; z-index:2; opacity:.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-size:200px;
+}
+.hero-content { position:relative; z-index:3; max-width:860px; }
+.hero-eyebrow {
+  display:inline-flex; align-items:center; gap:8px;
+  background:rgba(201,168,76,.1); border:1px solid rgba(201,168,76,.25);
+  border-radius:50px; padding:5px 16px; margin-bottom:2rem;
+  font-family:var(--ff-mono); font-size:11px; color:var(--gold2); letter-spacing:2px;
+  text-transform:uppercase;
+}
+.hero-eyebrow .pulse { width:6px; height:6px; border-radius:50%; background:var(--gold); animation:pulse 2s infinite; }
+@keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(201,168,76,.6); } 50% { box-shadow:0 0 0 8px rgba(201,168,76,0); } }
+.hero h1 {
+  font-family: var(--ff-display);
+  font-size: clamp(52px,8vw,96px);
+  font-weight: 300; line-height: 1.0;
+  letter-spacing: -1px;
+  margin-bottom: 1.5rem;
+  color: var(--pearl);
+}
+.hero h1 em { font-style:italic; color:var(--gold2); }
+.hero h1 strong {
+  font-weight:700;
+  background:linear-gradient(135deg,var(--violet) 0%,var(--cyan) 100%);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.hero-sub {
+  font-size:17px; color:rgba(160,158,176,.9); line-height:1.8;
+  margin-bottom:2.5rem; max-width:600px; margin-left:auto; margin-right:auto;
+  font-weight:300;
+}
+.hero-btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-bottom:3rem; }
+.hbtn {
+  padding:13px 32px; border-radius:50px;
+  font-family:var(--ff-body); font-size:14px; font-weight:500;
+  cursor:pointer; transition:.3s; letter-spacing:.5px;
+}
+.hbtn.main {
+  background:linear-gradient(135deg,var(--gold) 0%,#a07a30 100%);
+  color:var(--ink); border:none;
+  box-shadow:0 0 40px rgba(201,168,76,.3);
+}
+.hbtn.main:hover { transform:translateY(-3px); box-shadow:0 8px 50px rgba(201,168,76,.45); }
+.hbtn.outline {
+  background:rgba(255,255,255,.06); color:var(--pearl);
+  border:1px solid var(--edge2); backdrop-filter:blur(8px);
+}
+.hbtn.outline:hover { background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.3); }
+.hero-stats {
+  display:flex; gap:3rem; justify-content:center; flex-wrap:wrap;
+  border-top:1px solid var(--edge); padding-top:2.5rem;
+}
+.hstat-n {
+  font-family:var(--ff-display); font-size:36px; font-weight:600; color:var(--gold2);
+}
+.hstat-l { font-size:12px; color:var(--fog); margin-top:3px; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1.5px; }
+
+/* ─── SECTION ──────────────────────────────────────────── */
+.sec { padding:6rem 2rem; max-width:1240px; margin:0 auto; }
+.sec-label { font-family:var(--ff-mono); font-size:11px; color:var(--gold); letter-spacing:3px; text-transform:uppercase; margin-bottom:.75rem; }
+.sec-h { font-family:var(--ff-display); font-size:clamp(32px,4.5vw,52px); font-weight:300; margin-bottom:.75rem; line-height:1.1; }
+.sec-h em { font-style:italic; color:var(--gold2); }
+.sec-sub { color:var(--fog); font-size:15px; margin-bottom:3rem; font-weight:300; }
+
+/* ─── FEATURES ─────────────────────────────────────────── */
+.feat-bg {
+  background: url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1600&q=70&fit=crop') center/cover no-repeat;
+  position:relative;
+}
+.feat-bg::before { content:''; position:absolute; inset:0; background:rgba(10,10,14,.88); }
+.feat-wrap { position:relative; z-index:1; }
+.feat-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:1px; background:var(--edge); border:1px solid var(--edge); border-radius:var(--r); overflow:hidden; }
+.fc {
+  background:rgba(18,18,26,.9); padding:2rem;
+  transition:.3s; position:relative; overflow:hidden;
+}
+.fc::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,var(--gold),transparent);
+  transform:scaleX(0); transform-origin:left; transition:.3s;
+}
+.fc:hover { background:rgba(28,28,40,.95); }
+.fc:hover::before { transform:scaleX(1); }
+.fc-num {
+  font-family:var(--ff-display); font-size:48px; font-weight:300;
+  color:rgba(201,168,76,.15); position:absolute; top:.75rem; right:1.25rem;
+  line-height:1;
+}
+.fc h3 { font-family:var(--ff-display); font-size:20px; font-weight:600; margin-bottom:.6rem; margin-top:2.5rem; }
+.fc p { font-size:13px; color:var(--fog); line-height:1.7; font-weight:300; }
+
+/* ─── PORTFOLIO GRID ───────────────────────────────────── */
+.pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:24px; }
+.pcard {
+  background:var(--ink2); border:1px solid var(--edge);
+  border-radius:var(--r); overflow:hidden; cursor:pointer;
+  transition:.35s; position:relative;
+}
+.pcard:hover { border-color:rgba(201,168,76,.3); transform:translateY(-6px); box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(201,168,76,.1); }
+.pcard-img { height:220px; position:relative; overflow:hidden; }
+.pcard-img img { width:100%; height:100%; object-fit:cover; transition:.5s; filter:brightness(.9) saturate(.9); }
+.pcard:hover .pcard-img img { transform:scale(1.08); filter:brightness(1) saturate(1.1); }
+.pcard-img-ov { position:absolute; inset:0; background:linear-gradient(to top,rgba(10,10,14,.9) 0%,rgba(10,10,14,.2) 50%,transparent 100%); }
+.pcard-cat {
+  position:absolute; top:12px; left:12px;
+  background:rgba(10,10,14,.7); backdrop-filter:blur(8px);
+  border:1px solid var(--edge2); border-radius:50px;
+  font-size:10px; font-family:var(--ff-mono); color:var(--gold);
+  padding:3px 10px; text-transform:uppercase; letter-spacing:1.5px;
+}
+.pcard-body { padding:1.25rem; }
+.ptags { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:9px; }
+.ptag { font-size:10px; padding:2px 9px; border-radius:50px; background:rgba(139,92,246,.12); color:#c4b5fd; border:1px solid rgba(139,92,246,.2); font-family:var(--ff-mono); }
+.pcard h3 { font-family:var(--ff-display); font-size:20px; font-weight:600; margin-bottom:5px; line-height:1.2; }
+.pcard p { font-size:13px; color:var(--fog); line-height:1.65; font-weight:300; }
+.pcard-foot { display:flex; align-items:center; justify-content:space-between; padding:1rem 1.25rem; border-top:1px solid var(--edge); }
+.pauth { display:flex; align-items:center; gap:9px; }
+.pauth-av { width:30px; height:30px; border-radius:50%; overflow:hidden; flex-shrink:0; background:linear-gradient(135deg,var(--violet),var(--rose)); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#fff; }
+.pauth-av img { width:100%; height:100%; object-fit:cover; }
+.pauth-name { font-size:12px; color:var(--smoke); }
+.pauth-role { font-size:10px; color:var(--fog); font-family:var(--ff-mono); }
+.pmsg { font-size:11px; padding:5px 14px; border-radius:50px; background:rgba(201,168,76,.1); border:1px solid rgba(201,168,76,.25); color:var(--gold2); cursor:pointer; transition:.2s; font-family:var(--ff-mono); letter-spacing:.5px; }
+.pmsg:hover { background:rgba(201,168,76,.2); }
+
+/* ─── DASH ─────────────────────────────────────────────── */
+.dash-wrap { display:grid; grid-template-columns:260px 1fr; gap:24px; padding:5rem 2rem 2rem; min-height:100vh; }
+.sidebar {
+  background:var(--glass); border:1px solid var(--edge);
+  border-radius:var(--r); padding:1.5rem; height:fit-content;
+  position:sticky; top:80px; backdrop-filter:blur(16px);
+}
+.s-av {
+  width:80px; height:80px; border-radius:50%; margin:0 auto 1rem;
+  overflow:hidden; border:2px solid var(--gold);
+  background:linear-gradient(135deg,var(--violet),var(--rose));
+  display:flex; align-items:center; justify-content:center;
+  font-size:30px; font-weight:700; color:#fff;
+}
+.s-av img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+.s-name { font-family:var(--ff-display); font-size:18px; font-weight:600; text-align:center; color:var(--pearl); }
+.s-role { font-size:11px; color:var(--fog); text-align:center; margin-bottom:1.5rem; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1.5px; }
+.s-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:1.5rem; }
+.sst { background:rgba(255,255,255,.04); border-radius:var(--rs); padding:10px; text-align:center; border:1px solid var(--edge); }
+.sst-n { font-family:var(--ff-display); font-size:22px; font-weight:600; color:var(--gold2); }
+.sst-l { font-size:10px; color:var(--fog); margin-top:2px; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1px; }
+.smenu { display:flex; flex-direction:column; gap:2px; }
+.smi { padding:10px 12px; border-radius:var(--rs); font-size:13px; cursor:pointer; transition:.2s; display:flex; align-items:center; gap:10px; color:var(--fog); border:1px solid transparent; font-weight:400; }
+.smi:hover { color:var(--pearl); background:rgba(255,255,255,.04); }
+.smi.act { color:var(--gold2); background:rgba(201,168,76,.08); border-color:rgba(201,168,76,.15); }
+.smi .ico { width:16px; text-align:center; font-size:13px; }
+.sbadge { margin-left:auto; background:var(--rose); color:#fff; font-size:10px; padding:1px 7px; border-radius:50px; }
+.cp { display:none; }
+.cp.act { display:block; animation:pageIn .3s ease; }
+.pt { font-family:var(--ff-display); font-size:28px; font-weight:600; margin-bottom:1.5rem; color:var(--pearl); }
+
+/* ─── STAT CARDS ───────────────────────────────────────── */
+.sc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:14px; margin-bottom:2rem; }
+.sc { background:var(--glass); border:1px solid var(--edge); border-radius:var(--r); padding:1.5rem; backdrop-filter:blur(8px); }
+.sc-n { font-family:var(--ff-display); font-size:34px; font-weight:600; }
+.sc-l { font-size:11px; color:var(--fog); margin-top:4px; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1.2px; }
+.sc-d { font-size:12px; margin-top:8px; }
+
+/* ─── CONNECTIONS ──────────────────────────────────────── */
+.conn-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:14px; }
+.cc { background:var(--glass); border:1px solid var(--edge); border-radius:var(--r); padding:1.25rem; text-align:center; transition:.25s; backdrop-filter:blur(8px); }
+.cc:hover { border-color:var(--edge2); }
+.cc-ic { width:48px; height:48px; border-radius:14px; margin:0 auto .75rem; overflow:hidden; background:#fff; display:flex; align-items:center; justify-content:center; padding:6px; }
+.cc-ic img { width:100%; height:100%; object-fit:contain; }
+.cc-n { font-size:13px; font-weight:500; margin-bottom:3px; }
+.cc-d { font-size:11px; color:var(--fog); font-family:var(--ff-mono); }
+.cc-s { font-size:11px; margin:.5rem 0; }
+.con { color:#34d399; } .dis { color:var(--fog); }
+.cbtn { padding:5px 14px; border-radius:50px; font-size:11px; cursor:pointer; font-family:var(--ff-mono); transition:.2s; border:1px solid; letter-spacing:.5px; }
+.cbtn.c { background:rgba(139,92,246,.15); border-color:rgba(139,92,246,.3); color:#c4b5fd; }
+.cbtn.c:hover { background:rgba(139,92,246,.25); }
+.cbtn.d { background:rgba(52,211,153,.1); border-color:rgba(52,211,153,.25); color:#34d399; }
+
+/* ─── MSG LIST ─────────────────────────────────────────── */
+.mlist { display:flex; flex-direction:column; gap:10px; }
+.mi { background:var(--glass); border:1px solid var(--edge); border-radius:var(--r); padding:1rem 1.25rem; display:flex; gap:12px; backdrop-filter:blur(8px); }
+.mi-av { width:38px; height:38px; border-radius:50%; flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; background:linear-gradient(135deg,var(--violet),var(--rose)); color:#fff; }
+.mi-av img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+.mi-b { flex:1; min-width:0; }
+.mi-h { display:flex; justify-content:space-between; margin-bottom:3px; gap:8px; }
+.mi-f { font-size:13px; font-weight:600; }
+.mi-t { font-size:11px; color:var(--fog); font-family:var(--ff-mono); flex-shrink:0; }
+.mi-sbj { font-size:11px; color:var(--gold); font-family:var(--ff-mono); margin-bottom:3px; letter-spacing:.5px; }
+.mi-txt { font-size:13px; color:var(--fog); font-weight:300; }
+.mi-rep { font-size:11px; padding:4px 12px; border-radius:50px; background:rgba(201,168,76,.08); border:1px solid rgba(201,168,76,.2); color:var(--gold); cursor:pointer; margin-top:8px; display:inline-block; transition:.2s; font-family:var(--ff-mono); letter-spacing:.5px; }
+.mi-rep:hover { background:rgba(201,168,76,.15); }
+.udot { width:7px; height:7px; background:var(--rose); border-radius:50%; margin-top:9px; flex-shrink:0; }
+
+/* ─── UPLOAD AREA ──────────────────────────────────────── */
+.uarea { border:2px dashed rgba(201,168,76,.25); border-radius:var(--r); padding:2.5rem; text-align:center; cursor:pointer; transition:.2s; margin-bottom:1.25rem; }
+.uarea:hover { border-color:var(--gold); background:rgba(201,168,76,.04); }
+.uarea-icon { font-size:36px; margin-bottom:.75rem; opacity:.5; }
+
+/* ─── ADMIN TABLE ──────────────────────────────────────── */
+.atbl { width:100%; border-collapse:collapse; font-size:13px; }
+.atbl th { text-align:left; padding:9px 14px; border-bottom:1px solid var(--edge); color:var(--fog); font-size:10px; text-transform:uppercase; letter-spacing:1.5px; font-family:var(--ff-mono); font-weight:400; }
+.atbl td { padding:12px 14px; border-bottom:1px solid var(--edge); vertical-align:middle; }
+.atbl tr:hover td { background:rgba(255,255,255,.02); }
+.pill { padding:3px 10px; border-radius:50px; font-size:10px; font-family:var(--ff-mono); letter-spacing:.5px; }
+.p-a { background:rgba(52,211,153,.1); color:#34d399; }
+.p-b { background:rgba(244,63,94,.1); color:var(--rose); }
+.abtn { padding:4px 10px; border-radius:var(--rs); font-size:11px; cursor:pointer; border:1px solid var(--edge); background:transparent; color:var(--fog); margin-right:4px; transition:.2s; font-family:var(--ff-mono); }
+.abtn:hover { border-color:var(--rose); color:var(--rose); }
+.abtn.ok:hover { border-color:#34d399; color:#34d399; }
+
+/* ─── FORMS ────────────────────────────────────────────── */
+.fg { margin-bottom:1rem; }
+.fl { font-size:11px; color:var(--fog); margin-bottom:6px; display:block; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1.2px; }
+.fi {
+  width:100%; padding:11px 14px; border-radius:var(--rs);
+  background:rgba(255,255,255,.05); border:1px solid var(--edge2);
+  color:var(--pearl); font-family:var(--ff-body); font-size:14px; outline:none; transition:.2s;
+}
+.fi:focus { border-color:var(--gold); box-shadow:0 0 0 3px rgba(201,168,76,.1); }
+.fi::placeholder { color:var(--fog); }
+select.fi option { background:var(--ink2); }
+textarea.fi { min-height:90px; resize:vertical; }
+.fbtn {
+  width:100%; padding:13px; border-radius:var(--rs);
+  background:linear-gradient(135deg,var(--gold),#a07a30); border:none;
+  color:var(--ink); font-family:var(--ff-body); font-size:14px; font-weight:600;
+  cursor:pointer; transition:.2s; margin-top:.5rem; letter-spacing:.5px;
+}
+.fbtn:hover { transform:translateY(-1px); box-shadow:0 8px 30px rgba(201,168,76,.3); }
+.fbtn:disabled { opacity:.5; cursor:not-allowed; transform:none; box-shadow:none; }
+.pw-bar { height:3px; border-radius:2px; margin-top:4px; transition:all .3s; }
+.divl { display:flex; align-items:center; gap:12px; margin:1.25rem 0; }
+.divl hr { flex:1; border:none; border-top:1px solid var(--edge); }
+.divl span { font-size:11px; color:var(--fog); white-space:nowrap; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1px; }
+.sw { font-size:12px; text-align:center; margin-top:.75rem; color:var(--fog); }
+.sw a { color:var(--gold); cursor:pointer; }
+.err-msg { font-size:12px; color:var(--rose); margin-top:5px; display:none; font-family:var(--ff-mono); }
+.err-msg.on { display:block; }
+
+/* ─── OAUTH BTN ────────────────────────────────────────── */
+.ob {
+  width:100%; padding:12px 16px; border-radius:var(--rs);
+  background:rgba(255,255,255,.05); border:1px solid var(--edge2);
+  color:var(--pearl); font-family:var(--ff-body); font-size:14px;
+  cursor:pointer; display:flex; align-items:center; gap:12px;
+  transition:.25s; margin-bottom:9px; position:relative; overflow:hidden;
+  font-weight:400;
+}
+.ob::before { content:''; position:absolute; inset:0; background:var(--glassb); opacity:0; transition:.2s; }
+.ob:hover::before { opacity:1; }
+.ob:hover { border-color:var(--edge2); transform:translateX(4px); }
+.ob:active { transform:scale(.99); }
+.ob svg, .ob img { width:20px; height:20px; flex-shrink:0; }
+.ob .ob-t { flex:1; text-align:left; }
+.ob .ob-a { color:var(--fog); font-size:12px; }
+.ob.loading { pointer-events:none; opacity:.65; }
+.ob.loading::after { content:''; position:absolute; right:14px; width:16px; height:16px; border:2px solid rgba(255,255,255,.2); border-top-color:var(--gold); border-radius:50%; animation:spin .7s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* ─── MODAL ────────────────────────────────────────────── */
+.ov { display:none; position:fixed; inset:0; z-index:600; background:rgba(0,0,0,.88); backdrop-filter:blur(16px); align-items:center; justify-content:center; padding:1rem; }
+.ov.open { display:flex; }
+.modal {
+  background:var(--ink2); border:1px solid var(--edge2);
+  border-radius:20px; width:100%; max-width:420px;
+  padding:2.25rem; position:relative;
+  animation:mIn .35s cubic-bezier(.34,1.2,.64,1);
+  max-height:92vh; overflow-y:auto;
+}
+@keyframes mIn { from { opacity:0; transform:translateY(20px) scale(.96); } to { opacity:1; transform:none; } }
+.mcl { position:absolute; top:1.1rem; right:1.1rem; width:30px; height:30px; border-radius:50%; background:rgba(255,255,255,.07); border:1px solid var(--edge); color:var(--fog); cursor:pointer; font-size:13px; display:flex; align-items:center; justify-content:center; transition:.2s; }
+.mcl:hover { color:var(--pearl); border-color:var(--rose); }
+.mico { font-size:36px; text-align:center; margin-bottom:1rem; }
+.mh { font-family:var(--ff-display); font-size:28px; font-weight:600; text-align:center; margin-bottom:.3rem; color:var(--pearl); }
+.msub { font-size:13px; color:var(--fog); text-align:center; margin-bottom:1.75rem; font-weight:300; }
+
+/* ─── PROFILE VIEW ─────────────────────────────────────── */
+.pv-hero {
+  position:relative; min-height:280px; border-radius:20px; overflow:hidden; margin-bottom:2rem;
+  background:var(--ink2); border:1px solid var(--edge);
+}
+.pv-bg { position:absolute; inset:0; background-size:cover; background-position:center; filter:brightness(.25) blur(2px); }
+.pv-content { position:relative; z-index:1; padding:2.5rem; display:flex; gap:1.75rem; align-items:flex-end; flex-wrap:wrap; }
+.pv-av { width:100px; height:100px; border-radius:50%; overflow:hidden; border:3px solid var(--gold); flex-shrink:0; background:linear-gradient(135deg,var(--violet),var(--rose)); display:flex; align-items:center; justify-content:center; font-size:38px; font-weight:700; color:#fff; }
+.pv-av img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+.pv-name { font-family:var(--ff-display); font-size:32px; font-weight:600; }
+.pv-role { color:var(--gold); font-size:13px; margin:4px 0 10px; font-family:var(--ff-mono); text-transform:uppercase; letter-spacing:1.5px; }
+.pv-bio { font-size:14px; color:rgba(160,158,176,.8); line-height:1.65; max-width:500px; margin-bottom:12px; font-weight:300; }
+.pv-links { display:flex; gap:7px; flex-wrap:wrap; }
+.pv-lnk { padding:6px 14px; border-radius:50px; font-size:12px; background:rgba(255,255,255,.07); border:1px solid var(--edge2); color:var(--smoke); cursor:pointer; transition:.2s; }
+.pv-lnk:hover { border-color:var(--gold); color:var(--gold2); }
+.pv-msg { margin-left:auto; padding:11px 24px; border-radius:50px; background:linear-gradient(135deg,var(--gold),#a07a30); border:none; color:var(--ink); font-family:var(--ff-body); font-size:13px; font-weight:600; cursor:pointer; transition:.2s; align-self:flex-start; letter-spacing:.5px; white-space:nowrap; }
+.pv-msg:hover { transform:translateY(-2px); box-shadow:0 8px 30px rgba(201,168,76,.3); }
+
+/* ─── FILTER ───────────────────────────────────────────── */
+.frow { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:1.5rem; }
+.ff { padding:7px 16px; border-radius:50px; font-size:12px; cursor:pointer; border:1px solid var(--edge); background:transparent; color:var(--fog); font-family:var(--ff-mono); transition:.2s; letter-spacing:.5px; text-transform:uppercase; }
+.ff:hover { border-color:var(--gold); color:var(--gold); }
+.ff.act { border-color:var(--gold); color:var(--gold2); background:rgba(201,168,76,.08); }
+
+/* ─── EXPLORE BG ───────────────────────────────────────── */
+.explore-banner {
+  height:260px; position:relative; overflow:hidden; margin-bottom:0;
+}
+.explore-banner img { width:100%; height:100%; object-fit:cover; filter:brightness(.3) saturate(.8); }
+.explore-banner-ov { position:absolute; inset:0; background:linear-gradient(to bottom,rgba(10,10,14,0),rgba(10,10,14,1)); }
+.explore-banner-text { position:absolute; bottom:2rem; left:2rem; }
+
+/* ─── TOAST ────────────────────────────────────────────── */
+.toast { position:fixed; bottom:1.5rem; right:1.5rem; z-index:9999; background:var(--ink2); border:1px solid var(--edge2); border-radius:14px; padding:13px 20px; display:flex; align-items:center; gap:10px; font-size:13px; box-shadow:0 8px 40px rgba(0,0,0,.6); transform:translateY(100px); opacity:0; transition:all .35s cubic-bezier(.34,1.4,.64,1); pointer-events:none; max-width:320px; }
+.toast.on { transform:translateY(0); opacity:1; }
+.toast.err { border-color:rgba(244,63,94,.4); }
+
+/* ─── EMPTY ────────────────────────────────────────────── */
+.empty { text-align:center; padding:4rem 2rem; color:var(--fog); font-family:var(--ff-display); font-style:italic; font-size:18px; }
+.empty span { display:block; font-size:36px; margin-bottom:.5rem; font-style:normal; }
+
+/* ─── ADM BADGE ────────────────────────────────────────── */
+.adm-badge { background:linear-gradient(135deg,var(--gold),#a07a30); color:var(--ink); font-size:10px; font-weight:700; padding:3px 10px; border-radius:50px; letter-spacing:1px; font-family:var(--ff-mono); text-transform:uppercase; }
+
+/* ─── MEDIA ────────────────────────────────────────────── */
+@media (max-width:768px) {
+  .dash-wrap { grid-template-columns:1fr; }
+  .sidebar { position:static; }
+  .hero h1 { letter-spacing:0; }
+  .pv-content { flex-direction:column; }
+  .pv-msg { margin-left:0; width:100%; }
+}
+</style>
+</head>
+<body>
+
+<!-- ════════ NAV ════════ -->
+<nav>
+  <div class="logo" onclick="go('home')">Portfolio<em>.uz</em></div>
+  <div class="nbtns">
+    <div id="nv-g" style="display:flex;gap:8px">
+      <button class="nb" onclick="openM('login')">Kirish</button>
+      <button class="nb gold" onclick="openM('reg')">Ro'yxatdan o'tish</button>
+    </div>
+    <div id="nv-u" style="display:none;align-items:center;gap:10px">
+      <span id="nv-nm" style="font-size:13px;color:var(--fog)"></span>
+      <div class="nav-av" id="nv-av" onclick="go('dashboard')"></div>
+      <button class="nb" onclick="doLogout()">Chiqish</button>
+    </div>
+    <div id="nv-a" style="display:none;align-items:center;gap:10px">
+      <span class="adm-badge">Admin</span>
+      <button class="nb" onclick="go('admin')">Panel</button>
+      <button class="nb" onclick="doLogout()">Chiqish</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ════════ HOME ════════ -->
+<div class="page on" id="p-home">
+  <div class="hero">
+    <div class="hero-bg" id="hero-bg"></div>
+    <div class="hero-overlay"></div>
+    <div class="hero-noise"></div>
+    <div class="hero-content">
+      <div class="hero-eyebrow"><div class="pulse"></div>O'zbekiston № 1 Portfolio Platformasi</div>
+      <h1>Iste'dodingizni<br><em>Dunyoga</em> <strong>Ko'rsating</strong></h1>
+      <p class="hero-sub">Professional portfolio yarating, tajribangizni ulashing. Google va GitHub bilan bir bosishda kirish.</p>
+      <div class="hero-btns">
+        <button class="hbtn main" onclick="openM('reg')">Bepul Boshlash</button>
+        <button class="hbtn outline" onclick="go('explore')">Portfoliolarni Ko'rish →</button>
+      </div>
+      <div class="hero-stats">
+        <div><div class="hstat-n" id="st-u">0</div><div class="hstat-l">Foydalanuvchilar</div></div>
+        <div><div class="hstat-n" id="st-p">0</div><div class="hstat-l">Portfoliolar</div></div>
+        <div><div class="hstat-n" id="st-m">0</div><div class="hstat-l">Xabarlar</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <div class="feat-bg">
+    <div class="feat-wrap">
+      <div class="sec">
+        <div class="sec-label">Imkoniyatlar</div>
+        <div class="sec-h">Nima uchun <em>Portfolio.uz?</em></div>
+        <div class="sec-sub">Raqobatchilardan farqli bo'lish uchun zarur bo'lgan hamma narsa</div>
+        <div class="feat-grid">
+          <div class="fc"><div class="fc-num">01</div><h3>Haqiqiy OAuth</h3><p>Google va GitHub hisoblari bilan bir bosishda kirish — parol kerak emas. Firebase autentifikatsiyasi.</p></div>
+          <div class="fc"><div class="fc-num">02</div><h3>Platform Integratsiya</h3><p>GitHub, LinkedIn, Behance, Dribbble va ko'plab platformalar bilan ulash va ko'rsatish.</p></div>
+          <div class="fc"><div class="fc-num">03</div><h3>To'g'ridan-to'g'ri Muloqot</h3><p>Portfolio egasi bilan bevosita xabar almashing. Real vaqtda bildirishnomalar.</p></div>
+          <div class="fc"><div class="fc-num">04</div><h3>Admin Boshqaruv</h3><p>Barcha foydalanuvchilar, portfoliolar va xabarlarni to'liq boshqaring.</p></div>
+          <div class="fc"><div class="fc-num">05</div><h3>Rasm Yuklash</h3><p>Loyihalaringizni go'zal rasmlar bilan bezang. Drag & drop yordamida oson.</p></div>
+          <div class="fc"><div class="fc-num">06</div><h3>Professional Profil</h3><p>O'z domeningiz yoki bepul portfolio.uz subdomain bilan professional taqdimot.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TREND PORTFOLIOS -->
+  <div class="sec">
+    <div class="sec-label">Eng Yaxshilar</div>
+    <div class="sec-h">Trend <em>Portfoliolar</em></div>
+    <div class="sec-sub">Jamoamizning eng zo'r ishlaridan namunalar</div>
+    <div class="pgrid" id="home-grid"></div>
+    <div style="text-align:center;margin-top:2.5rem">
+      <button class="hbtn outline" onclick="go('explore')">Barchasini Ko'rish →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ EXPLORE ════════ -->
+<div class="page" id="p-explore">
+  <div class="explore-banner">
+    <img src="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1600&q=70&fit=crop" alt="">
+    <div class="explore-banner-ov"></div>
+    <div class="explore-banner-text">
+      <div class="sec-label" style="margin-bottom:.5rem">Kashf Eting</div>
+      <div class="sec-h" style="margin-bottom:0">Barcha <em>Portfoliolar</em></div>
+    </div>
+  </div>
+  <div class="sec" style="padding-top:3rem;max-width:1240px;margin:0 auto">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:1.5rem">
+      <input class="fi" placeholder="Qidirish..." id="srch" oninput="renderEx()" style="max-width:320px;flex:1">
+    </div>
+    <div class="frow" id="cats">
+      <button class="ff act" onclick="setCat('all',this)">Barchasi</button>
+      <button class="ff" onclick="setCat('dev',this)">Dev</button>
+      <button class="ff" onclick="setCat('design',this)">Dizayn</button>
+      <button class="ff" onclick="setCat('photo',this)">Foto</button>
+      <button class="ff" onclick="setCat('video',this)">Video</button>
+      <button class="ff" onclick="setCat('other',this)">Boshqa</button>
+    </div>
+    <div class="pgrid" id="ex-grid"></div>
+  </div>
+</div>
+
+<!-- ════════ PROFILE VIEW ════════ -->
+<div class="page" id="p-profile">
+  <div style="max-width:1000px;margin:5rem auto;padding:0 2rem" id="pv-body"></div>
+</div>
+
+<!-- ════════ DASHBOARD ════════ -->
+<div class="page" id="p-dashboard">
+  <div class="dash-wrap">
+    <div class="sidebar">
+      <div class="s-av" id="d-av"></div>
+      <div class="s-name" id="d-nm">—</div>
+      <div class="s-role" id="d-rl">username</div>
+      <div class="s-stats">
+        <div class="sst"><div class="sst-n" id="d-pc">0</div><div class="sst-l">Loyiha</div></div>
+        <div class="sst"><div class="sst-n" id="d-vc">0</div><div class="sst-l">Ko'rish</div></div>
+        <div class="sst"><div class="sst-n" id="d-mc">0</div><div class="sst-l">Xabar</div></div>
+        <div class="sst"><div class="sst-n" id="d-cc">0</div><div class="sst-l">Ulanish</div></div>
+      </div>
+      <div class="smenu">
+        <div class="smi act" onclick="tab('ov',this)"><span class="ico">◈</span>Bosh sahifa</div>
+        <div class="smi" onclick="tab('mp',this)"><span class="ico">⊞</span>Portfoliolarim</div>
+        <div class="smi" onclick="tab('ap',this)"><span class="ico">⊕</span>Yangi portfolio</div>
+        <div class="smi" onclick="tab('cn',this)"><span class="ico">⊗</span>Ulanishlar</div>
+        <div class="smi" onclick="tab('ms',this)"><span class="ico">⊡</span>Xabarlar<span class="sbadge" id="mb" style="display:none">0</span></div>
+        <div class="smi" onclick="tab('st',this)"><span class="ico">⊛</span>Sozlamalar</div>
+        <div class="smi" onclick="go('home')" style="margin-top:12px;border-top:1px solid var(--edge);padding-top:14px;color:var(--fog)"><span class="ico">←</span>Bosh sahifa</div>
+      </div>
+    </div>
+    <div>
+      <div class="cp act" id="cp-ov">
+        <div class="pt">Xush kelibsiz 👋</div>
+        <div class="sc-grid" id="ov-sc"></div>
+        <div style="font-family:var(--ff-display);font-size:20px;margin-bottom:1rem;color:var(--pearl)">So'nggi xabarlar</div>
+        <div class="mlist" id="ov-ms"></div>
+      </div>
+      <div class="cp" id="cp-mp">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem">
+          <div class="pt" style="margin:0">Portfoliolarim</div>
+          <button class="nb gold" onclick="tab('ap',document.querySelectorAll('.smi')[2])">+ Yangi</button>
+        </div>
+        <div class="pgrid" id="my-pg"></div>
+      </div>
+      <div class="cp" id="cp-ap">
+        <div class="pt">Yangi Portfolio</div>
+        <div style="background:var(--glass);border:1px solid var(--edge);border-radius:var(--r);padding:2rem;backdrop-filter:blur(8px)">
+          <div class="uarea" onclick="document.getElementById('f-img').click()">
+            <div class="uarea-icon">🖼</div>
+            <div style="font-size:14px;margin-bottom:4px;color:var(--smoke)">Rasm yuklash uchun bosing</div>
+            <div style="font-size:12px;color:var(--fog);font-family:var(--ff-mono)">PNG · JPG · WebP · max 5 MB</div>
+            <div id="up-prev"></div>
+          </div>
+          <input type="file" id="f-img" accept="image/*" style="display:none" onchange="prevImg(this)">
+          <div class="fg"><label class="fl">Loyiha nomi *</label><input class="fi" id="np-t" placeholder="Masalan: E-commerce platforma"></div>
+          <div class="fg"><label class="fl">Tavsif</label><textarea class="fi" id="np-d" placeholder="Loyiha haqida..."></textarea></div>
+          <div class="fg"><label class="fl">Kategoriya</label><select class="fi" id="np-c"><option value="dev">Dasturlash</option><option value="design">Dizayn</option><option value="photo">Fotografiya</option><option value="video">Video</option><option value="other">Boshqa</option></select></div>
+          <div class="fg"><label class="fl">Teglar (vergul bilan)</label><input class="fi" id="np-tg" placeholder="React, Figma, Python..."></div>
+          <div class="fg"><label class="fl">Loyiha URL</label><input class="fi" id="np-u" placeholder="https://..."></div>
+          <button class="fbtn" onclick="addPort()">Portfolio Joylash →</button>
+        </div>
+      </div>
+      <div class="cp" id="cp-cn">
+        <div class="pt">Platform Ulanishlar</div>
+        <p style="font-size:13px;color:var(--fog);margin-bottom:1.5rem;font-weight:300">Profilingizni boyitish uchun platformalarni ulang</p>
+        <div class="conn-grid" id="cn-grid"></div>
+      </div>
+      <div class="cp" id="cp-ms">
+        <div class="pt">Xabarlar</div>
+        <div class="mlist" id="ms-list"></div>
+      </div>
+      <div class="cp" id="cp-st">
+        <div class="pt">Sozlamalar</div>
+        <div style="background:var(--glass);border:1px solid var(--edge);border-radius:var(--r);padding:2rem;backdrop-filter:blur(8px)">
+          <div style="display:flex;align-items:center;gap:1.25rem;margin-bottom:1.75rem">
+            <div id="set-av" style="width:68px;height:68px;border-radius:50%;overflow:hidden;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;background:linear-gradient(135deg,var(--violet),var(--rose));color:#fff;flex-shrink:0"></div>
+            <div><button class="nb" onclick="document.getElementById('av-f').click()">Rasm o'zgartirish</button><input type="file" id="av-f" accept="image/*" style="display:none" onchange="changeAv(this)"></div>
+          </div>
+          <div class="fg"><label class="fl">To'liq ism</label><input class="fi" id="s-nm"></div>
+          <div class="fg"><label class="fl">Mutaxassislik</label><input class="fi" id="s-rl"></div>
+          <div class="fg"><label class="fl">Bio</label><textarea class="fi" id="s-bi"></textarea></div>
+          <div class="fg"><label class="fl">GitHub URL</label><input class="fi" id="s-gh" placeholder="https://github.com/..."></div>
+          <div class="fg"><label class="fl">LinkedIn URL</label><input class="fi" id="s-li" placeholder="https://linkedin.com/in/..."></div>
+          <button class="fbtn" style="max-width:180px" onclick="saveSett()">Saqlash →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ ADMIN ════════ -->
+<div class="page" id="p-admin">
+  <div class="dash-wrap">
+    <div class="sidebar">
+      <div style="text-align:center;margin-bottom:1.5rem">
+        <div style="font-size:44px;margin-bottom:8px;filter:drop-shadow(0 0 20px rgba(201,168,76,.4))">👑</div>
+        <div class="s-name" style="color:var(--gold2)">Admin Panel</div>
+        <div class="s-role">Bosh Administrator</div>
+      </div>
+      <div class="smenu">
+        <div class="smi act" onclick="atab('as',this)"><span class="ico">◈</span>Statistika</div>
+        <div class="smi" onclick="atab('au',this)"><span class="ico">⊞</span>Foydalanuvchilar</div>
+        <div class="smi" onclick="atab('ap2',this)"><span class="ico">⊡</span>Portfoliolar</div>
+        <div class="smi" onclick="atab('am',this)"><span class="ico">⊗</span>Xabarlar</div>
+        <div class="smi" onclick="atab('ase',this)"><span class="ico">⊛</span>Sozlamalar</div>
+        <div class="smi" onclick="doLogout()" style="margin-top:12px;border-top:1px solid var(--edge);padding-top:14px;color:var(--rose)"><span class="ico">⊘</span>Chiqish</div>
+      </div>
+    </div>
+    <div>
+      <div class="cp act" id="cp-as"><div class="pt">📊 Boshqaruv Paneli</div><div class="sc-grid" id="a-sc"></div><div style="background:var(--glass);border:1px solid var(--edge);border-radius:var(--r);padding:1.5rem;backdrop-filter:blur(8px)"><div style="font-family:var(--ff-display);font-size:18px;margin-bottom:1rem">So'nggi harakatlar</div><div id="a-act"></div></div></div>
+      <div class="cp" id="cp-au"><div class="pt">Foydalanuvchilar</div><input class="fi" placeholder="Qidirish..." id="au-s" oninput="renderAU()" style="margin-bottom:1.25rem;max-width:320px"><div id="au-w"></div></div>
+      <div class="cp" id="cp-ap2"><div class="pt">Portfoliolar</div><div id="ap-w"></div></div>
+      <div class="cp" id="cp-am"><div class="pt">Barcha Xabarlar</div><div class="mlist" id="am-l"></div></div>
+      <div class="cp" id="cp-ase">
+        <div class="pt">Sayt Sozlamalari</div>
+        <div style="background:var(--glass);border:1px solid var(--edge);border-radius:var(--r);padding:2rem;backdrop-filter:blur(8px)">
+          <div class="fg"><label class="fl">Sayt nomi</label><input class="fi" id="se-nm" value="Portfolio.uz"></div>
+          <div class="fg"><label class="fl">Admin parolni o'zgartirish</label><input class="fi" type="password" id="se-pw" placeholder="Yangi parol (ixtiyoriy)..."></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:.5rem">
+            <button class="fbtn" style="max-width:160px" onclick="saveASett()">Saqlash</button>
+            <button class="fbtn" style="max-width:200px;background:linear-gradient(135deg,var(--rose),#be123c)" onclick="toast('Zaxira yaratildi! 💾','ok')">Zaxira Nusxa</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ MODALS ════════ -->
+
+<!-- LOGIN -->
+<div class="ov" id="m-login">
+  <div class="modal">
+    <div class="mcl" onclick="closeM('login')">✕</div>
+    <div class="mico">🔑</div>
+    <div class="mh">Xush kelibsiz</div>
+    <div class="msub">Akkauntingizga kiring</div>
+    <!-- GOOGLE -->
+    <button class="ob" id="ob-gl" onclick="oauthLogin('google')">
+      <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      <span class="ob-t">Google orqali kirish</span><span class="ob-a">→</span>
+    </button>
+    <!-- GITHUB -->
+    <button class="ob" id="ob-gh" onclick="oauthLogin('github')">
+      <svg viewBox="0 0 24 24" fill="white"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+      <span class="ob-t">GitHub orqali kirish</span><span class="ob-a">→</span>
+    </button>
+    <!-- LINKEDIN -->
+    <button class="ob" id="ob-li" onclick="oauthLogin('linkedin')">
+      <svg viewBox="0 0 24 24" fill="#0A66C2"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+      <span class="ob-t">LinkedIn orqali kirish</span><span class="ob-a">→</span>
+    </button>
+    <div class="divl"><hr><span>yoki email bilan</span><hr></div>
+    <div class="fg"><label class="fl">Email</label><input class="fi" id="l-em" type="email" placeholder="email@example.com"></div>
+    <div class="fg"><label class="fl">Parol</label><input class="fi" id="l-pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <div class="err-msg" id="l-err"></div>
+    <button class="fbtn" id="l-btn" onclick="doLogin()">Kirish →</button>
+    <div class="sw">Akkaunt yo'qmi? <a onclick="sw('login','reg')">Ro'yxatdan o'ting</a></div>
+    <div class="sw" style="margin-top:.4rem"><a onclick="sw('login','adm')" style="color:var(--gold);opacity:.7">👑 Admin kirish</a></div>
+  </div>
+</div>
+
+<!-- REGISTER -->
+<div class="ov" id="m-reg">
+  <div class="modal">
+    <div class="mcl" onclick="closeM('reg')">✕</div>
+    <div class="mico">🚀</div>
+    <div class="mh">Qo'shiling!</div>
+    <div class="msub">Yangi akkaunt yarating</div>
+    <button class="ob" id="ob-gr" onclick="oauthLogin('google')">
+      <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      <span class="ob-t">Google bilan ro'yxatdan o'tish</span><span class="ob-a">→</span>
+    </button>
+    <button class="ob" id="ob-ghr" onclick="oauthLogin('github')">
+      <svg viewBox="0 0 24 24" fill="white"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+      <span class="ob-t">GitHub bilan ro'yxatdan o'tish</span><span class="ob-a">→</span>
+    </button>
+    <button class="ob" id="ob-lir" onclick="oauthLogin('linkedin')">
+      <svg viewBox="0 0 24 24" fill="#0A66C2"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+      <span class="ob-t">LinkedIn bilan ro'yxatdan o'tish</span><span class="ob-a">→</span>
+    </button>
+    <div class="divl"><hr><span>yoki email bilan</span><hr></div>
+    <div class="fg"><label class="fl">To'liq ism *</label><input class="fi" id="r-nm" placeholder="Ism Familiya"></div>
+    <div class="fg"><label class="fl">Email *</label><input class="fi" id="r-em" type="email" placeholder="email@example.com"></div>
+    <div class="fg"><label class="fl">Parol *</label>
+      <input class="fi" id="r-pw" type="password" placeholder="Kamida 6 ta belgi" oninput="pwBar(this.value)">
+      <div class="pw-bar" id="pw-b"></div>
+    </div>
+    <div class="fg"><label class="fl">Mutaxassislik</label><input class="fi" id="r-rl" placeholder="UI/UX Designer, Developer..."></div>
+    <div class="err-msg" id="r-err"></div>
+    <button class="fbtn" id="r-btn" onclick="doReg()">Ro'yxatdan O'tish →</button>
+    <div class="sw">Akkaunt bormi? <a onclick="sw('reg','login')">Kiring</a></div>
+  </div>
+</div>
+
+<!-- ADMIN LOGIN -->
+<div class="ov" id="m-adm">
+  <div class="modal" style="max-width:380px">
+    <div class="mcl" onclick="closeM('adm')">✕</div>
+    <div class="mico">👑</div>
+    <div class="mh" style="color:var(--gold2)">Admin Kirish</div>
+    <div class="msub">Admin hisobingizga kiring</div>
+    <div class="fg"><label class="fl">Login</label><input class="fi" id="a-lg" value="admin" placeholder="admin"></div>
+    <div class="fg"><label class="fl">Parol</label><input class="fi" id="a-pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doAdminLogin()"></div>
+    <div class="err-msg" id="a-err"></div>
+    <button class="fbtn" style="background:linear-gradient(135deg,var(--gold),#7a5a10)" onclick="doAdminLogin()">Admin Paneliga Kirish →</button>
+    <div style="text-align:center;margin-top:.75rem;font-size:11px;color:var(--fog);font-family:var(--ff-mono)">
+      login: <span style="color:var(--smoke)">admin</span> &nbsp;|&nbsp; parol: <span style="color:var(--smoke)">admin123</span>
+    </div>
+    <div class="sw"><a onclick="sw('adm','login')">← Orqaga</a></div>
+  </div>
+</div>
+
+<!-- MESSAGE -->
+<div class="ov" id="m-msg">
+  <div class="modal">
+    <div class="mcl" onclick="closeM('msg')">✕</div>
+    <div class="mico">✉</div>
+    <div class="mh">Xabar Yuborish</div>
+    <div class="msub" id="msg-to">Portfolio egasiga xabar</div>
+    <div class="fg"><label class="fl">Mavzu</label><input class="fi" id="mg-sb" placeholder="Hamkorlik taklifim..."></div>
+    <div class="fg"><label class="fl">Xabar</label><textarea class="fi" id="mg-bd" placeholder="Salom!..."></textarea></div>
+    <button class="fbtn" onclick="sendMsg()">Yuborish →</button>
+  </div>
+</div>
+
+<!-- PORT DETAIL -->
+<div class="ov" id="m-pv">
+  <div class="modal" style="max-width:580px"><div class="mcl" onclick="closeM('pv')">✕</div><div id="pv-m"></div></div>
+</div>
+
+<div class="toast" id="toast"><span id="t-i"></span><span id="t-m" style="margin-left:4px"></span></div>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   DATA LAYER — localStorage
+══════════════════════════════════════════════════════════ */
+const DB = {
+  g(k)  { try{ return JSON.parse(localStorage.getItem('pfuz4_'+k)); }catch{ return null; } },
+  s(k,v){ localStorage.setItem('pfuz4_'+k, JSON.stringify(v)); }
+};
+
+function seed(){
+  if(DB.g('ok')) return;
+  DB.s('users',[
+    { id:'u1', name:'Aziz Karimov',    email:'aziz@mail.com',   pass:'aziz123', role:'Full Stack Developer',
+      bio:'5+ yillik tajribaga ega dasturchi. React, Node.js va Python bilan ishlaydi.',
+      avatar:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=face',
+      github:'https://github.com', linkedin:'https://linkedin.com', conns:['github','linkedin'], views:1240, joined:Date.now()-864e6 },
+    { id:'u2', name:'Nilufar Rahimova', email:'nilufar@mail.com', pass:'nil123', role:'Brand Designer',
+      bio:'Brending va vizual identifikatsiya mutaxassisi. 7 yil tajriba.',
+      avatar:'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&h=100&fit=crop&crop=face',
+      github:'', linkedin:'', conns:['behance','dribbble'], views:890, joined:Date.now()-432e6 },
+    { id:'u3', name:'Jasur Mirzayev',   email:'jasur@mail.com',  pass:'jas123', role:'Photographer',
+      bio:'Hujjatli va portret fotografiyasi. 300+ loyiha va 50+ mukofot.',
+      avatar:'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop&crop=face',
+      github:'', linkedin:'', conns:['instagram'], views:650, joined:Date.now()-216e6 },
+  ]);
+  DB.s('portfolios',[
+    { id:'p1', uid:'u1', title:'NeoCommerce Platform',   desc:'AI asosidagi zamonaviy e-commerce yechim. React va Node.js bilan qurilgan.',       img:'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=380&fit=crop', tags:['React','Node.js','AI'],  cat:'dev',    url:'https://github.com', views:420, created:Date.now()-864e5, status:'active' },
+    { id:'p2', uid:'u2', title:'Brand Identity System',  desc:'Yangi startup uchun to\'liq brending tizimi. Logo, rang palitra va tipografiya.', img:'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=600&h=380&fit=crop', tags:['Brending','Figma'],      cat:'design', url:'',                   views:310, created:Date.now()-432e5, status:'active' },
+    { id:'p3', uid:'u3', title:'Toshkent Street Life',   desc:'Toshkent ko\'chalarining hayoti: ertalabdan kechgacha 48 soatlik sayohat.',        img:'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?w=600&h=380&fit=crop', tags:['Fotografiya','Urban'],   cat:'photo',  url:'',                   views:280, created:Date.now()-216e5, status:'active' },
+    { id:'p4', uid:'u2', title:'FinTech Mobile App UI',  desc:'O\'zbekiston uchun zamonaviy moliyaviy boshqaruv ilovasi UX/UI dizayni.',          img:'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?w=600&h=380&fit=crop', tags:['Mobile','UX'],           cat:'design', url:'',                   views:195, created:Date.now()-108e5, status:'active' },
+    { id:'p5', uid:'u1', title:'Blockchain Explorer',    desc:'Ethereum blockchain tranzaksiyalarini vizualizatsiya qiluvchi platforma.',          img:'https://images.unsplash.com/photo-1639762681057-408e52192e55?w=600&h=380&fit=crop', tags:['Web3','React'],          cat:'dev',    url:'https://github.com', views:150, created:Date.now()-54e5,  status:'active' },
+    { id:'p6', uid:'u3', title:'O\'zbek Landshaftlari',  desc:'O\'zbekistonning go\'zal manzaralari. Drone va professional kamera bilan.',        img:'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=600&h=380&fit=crop', tags:['Tabiat','Drone'],         cat:'photo',  url:'',                   views:320, created:Date.now()-27e5,  status:'active' },
+  ]);
+  DB.s('messages',[
+    { id:'m1', from:'u2', to:'u1', subject:'Hamkorlik taklifim', body:'Salom Aziz! Loyihangizni ko\'rdim, juda professional. Hamkorlik qilsak bo\'ladimi?', time:Date.now()-7200e3, read:false },
+    { id:'m2', from:'u3', to:'u1', subject:'GitHub profilingiz', body:'GitHub profilingizni ko\'rdim — juda impressive kod yozasiz!', time:Date.now()-86400e3, read:false },
+  ]);
+  DB.s('admin', { login:'admin', pass:'admin123', sitename:'Portfolio.uz' });
+  DB.s('ok', true);
+}
+
+const UU = () => DB.g('users')     || [];
+const PP = () => DB.g('portfolios') || [];
+const MM = () => DB.g('messages')   || [];
+const GU = id => UU().find(u=>u.id===id) || { name:'Noma\'lum', avatar:'', role:'' };
+
+/* ══════════════════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════════════════ */
+let CU = null, isAdmin = false, curCat = 'all', msgTarget = null;
+window._oauthPending = false;
+
+/* ══════════════════════════════════════════════════════════
+   NAV
+══════════════════════════════════════════════════════════ */
+function setNav(){
+  const g = document.getElementById('nv-g'),
+        u = document.getElementById('nv-u'),
+        a = document.getElementById('nv-a');
+  if(isAdmin){ g.style.display='none'; u.style.display='none'; a.style.display='flex'; return; }
+  if(CU){
+    g.style.display='none'; u.style.display='flex'; a.style.display='none';
+    document.getElementById('nv-nm').textContent = CU.name;
+    const av = document.getElementById('nv-av');
+    av.innerHTML = CU.avatar ? `<img src="${CU.avatar}" alt="">` : CU.name[0];
+  } else {
+    g.style.display='flex'; u.style.display='none'; a.style.display='none';
+  }
+}
+window._setNav = setNav;
+
+function go(sc){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  document.getElementById('p-'+sc).classList.add('on');
+  window.scrollTo(0,0);
+  if(sc==='home')    renderHome();
+  if(sc==='explore') renderEx();
+  if(sc==='dashboard'){ if(CU) renderDash(); else openM('login'); }
+  if(sc==='admin')   renderAdmin();
+}
+
+/* ══════════════════════════════════════════════════════════
+   AUTH
+══════════════════════════════════════════════════════════ */
+function doLogin(){
+  const em = document.getElementById('l-em').value.trim(),
+        pw = document.getElementById('l-pw').value;
+  const err = document.getElementById('l-err');
+  if(!em||!pw){ showErr(err,'Maydonlarni to\'ldiring!'); return; }
+
+  const FB = window._FB;
+  if(FB && window.FIREBASE_READY){
+    setBtnLoading('l-btn', true);
+    FB.signInWithEmailAndPassword(FB.auth, em, pw)
+      .then(cred=>{
+        setBtnLoading('l-btn', false);
+        const u = UU().find(x=>x.id===cred.user.uid);
+        CU = u || { id:cred.user.uid, name:cred.user.displayName||em.split('@')[0], email:em, avatar:cred.user.photoURL||'', role:'', bio:'', github:'', linkedin:'', conns:[], views:0, joined:Date.now() };
+        setNav(); closeM('login');
+        toast('Xush kelibsiz, '+CU.name+'!', 'ok');
+        go('dashboard');
+      })
+      .catch(e=>{ setBtnLoading('l-btn',false); showErr(err, fbErr(e.code)); });
+    return;
+  }
+
+  // Local fallback
+  const u = UU().find(x=>x.email===em && x.pass===pw);
+  if(!u){ showErr(err,'Email yoki parol noto\'g\'ri!'); return; }
+  CU=u; setNav(); closeM('login');
+  toast('Xush kelibsiz, '+u.name+'! ✨', 'ok');
+  go('dashboard');
+}
+
+function doReg(){
+  const nm = document.getElementById('r-nm').value.trim(),
+        em = document.getElementById('r-em').value.trim(),
+        pw = document.getElementById('r-pw').value,
+        rl = document.getElementById('r-rl').value.trim() || 'Creative Professional';
+  const err = document.getElementById('r-err');
+  if(!nm||!em||!pw){ showErr(err,'Majburiy maydonlarni to\'ldiring!'); return; }
+  if(pw.length<6){ showErr(err,'Parol kamida 6 ta belgi bo\'lishi kerak!'); return; }
+
+  const FB = window._FB;
+  if(FB && window.FIREBASE_READY){
+    setBtnLoading('r-btn', true);
+    FB.createUserWithEmailAndPassword(FB.auth, em, pw)
+      .then(async cred=>{
+        await FB.updateProfile(cred.user, {displayName:nm});
+        const newU = { id:cred.user.uid, name:nm, email:em, role:rl, bio:'', avatar:'', github:'', linkedin:'', conns:[], views:0, joined:Date.now() };
+        const uu = UU(); uu.push({...newU, pass:''}); DB.s('users', uu);
+        CU = newU; setNav(); setBtnLoading('r-btn', false);
+        closeM('reg');
+        toast('Xush kelibsiz! Ro\'yxatdan o\'tdingiz 🚀', 'ok');
+        go('dashboard');
+      })
+      .catch(e=>{ setBtnLoading('r-btn',false); showErr(err, fbErr(e.code)); });
+    return;
+  }
+
+  const uu = UU();
+  if(uu.find(x=>x.email===em)){ showErr(err,'Bu email allaqachon ro\'yxatda!'); return; }
+  const newU = { id:'u'+Date.now(), name:nm, email:em, pass:pw, role:rl, bio:'', avatar:'', github:'', linkedin:'', conns:[], views:0, joined:Date.now() };
+  uu.push(newU); DB.s('users',uu);
+  CU=newU; setNav(); closeM('reg');
+  toast('Xush kelibsiz! 🚀', 'ok');
+  go('dashboard');
+}
+
+/* ══════════════════════════════════════════════════════════
+   OAUTH — Google / GitHub / LinkedIn
+══════════════════════════════════════════════════════════ */
+function oauthLogin(provider){
+  // loading buttons
+  ['ob-gl','ob-gh','ob-li','ob-gr','ob-ghr','ob-lir'].forEach(id=>{
+    const b=document.getElementById(id); if(b) b.classList.remove('loading');
+  });
+  const ids = { google:['ob-gl','ob-gr'], github:['ob-gh','ob-ghr'], linkedin:['ob-li','ob-lir'] };
+  (ids[provider]||[]).forEach(id=>{ const b=document.getElementById(id); if(b) b.classList.add('loading'); });
+
+  const FB = window._FB;
+
+  if(!FB || !window.FIREBASE_READY){
+    // ── DEMO MODE (Firebase sozlanmagan) ──────────────────
+    setTimeout(()=>{
+      (ids[provider]||[]).forEach(id=>{ const b=document.getElementById(id); if(b) b.classList.remove('loading'); });
+      const demos = {
+        google:   { name:'Google Foydalanuvchi',  avatar:'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=face', role:'Product Manager',        provider:'google' },
+        github:   { name:'GitHub Developer',      avatar:'https://images.unsplash.com/photo-1527980965255-d3b416303d12?w=100&h=100&fit=crop&crop=face', role:'Full Stack Developer',   provider:'github' },
+        linkedin: { name:'LinkedIn Professional', avatar:'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop&crop=face', role:'Business Analyst',       provider:'linkedin' },
+      };
+      const d = demos[provider] || demos.google;
+      const newU = { id:'demo_'+provider+'_'+Date.now(), name:d.name, email:provider+'@demo.com',
+        role:d.role, bio:'', avatar:d.avatar, github: provider==='github'?'https://github.com':'',
+        linkedin: provider==='linkedin'?'https://linkedin.com':'',
+        conns:[provider], views:0, joined:Date.now(), provider };
+      const uu=UU(); uu.push(newU); DB.s('users',uu);
+      CU=newU; setNav();
+      closeM('login'); closeM('reg');
+      toast(d.name+' — kirish muvaffaqiyatli! ✨', 'ok');
+      go('dashboard');
+    }, 1100);
+    return;
+  }
+
+  // ── REAL FIREBASE OAUTH ────────────────────────────────
+  let prov;
+  if(provider==='google'){
+    prov = new FB.GoogleAuthProvider();
+    prov.addScope('profile'); prov.addScope('email');
+  } else if(provider==='github'){
+    prov = new FB.GithubAuthProvider();
+    prov.addScope('user:email');
+  } else if(provider==='linkedin'){
+    prov = new FB.OAuthProvider('linkedin.com');
+    prov.addScope('r_emailaddress'); prov.addScope('r_liteprofile');
+  }
+
+  window._oauthPending = true;
+  FB.signInWithPopup(FB.auth, prov)
+    .then(result=>{
+      const user = result.user;
+      _mergeAndLogin({
+        id:user.uid, name:user.displayName||user.email.split('@')[0],
+        email:user.email, avatar:user.photoURL||'',
+        role:'Creative Professional', bio:'', github:'', linkedin:'',
+        conns:[provider], views:0, joined:Date.now(), provider
+      });
+      (ids[provider]||[]).forEach(id=>{ const b=document.getElementById(id); if(b) b.classList.remove('loading'); });
+    })
+    .catch(e=>{
+      window._oauthPending = false;
+      (ids[provider]||[]).forEach(id=>{ const b=document.getElementById(id); if(b) b.classList.remove('loading'); });
+      if(e.code !== 'auth/popup-closed-by-user') toast(fbErr(e.code), 'err');
+    });
+}
+
+function _mergeAndLogin(profile){
+  const uu=UU(); const i=uu.findIndex(u=>u.id===profile.id);
+  if(i>=0){ uu[i] = {...uu[i], ...{id:profile.id,name:profile.name,avatar:profile.avatar,email:profile.email}}; DB.s('users',uu); CU=uu[i]; }
+  else     { uu.push(profile); DB.s('users',uu); CU=profile; }
+  setNav(); closeM('login'); closeM('reg');
+  toast('Xush kelibsiz, '+CU.name+'! ✨', 'ok');
+  go('dashboard');
+}
+window._mergeAndLogin = _mergeAndLogin;
+
+function doAdminLogin(){
+  const lg = document.getElementById('a-lg').value.trim();
+  const pw = document.getElementById('a-pw').value;
+  const adm = DB.g('admin') || { login:'admin', pass:'admin123' };
+  const err = document.getElementById('a-err');
+  if(lg===adm.login && pw===adm.pass){
+    isAdmin=true; CU=null; setNav(); closeM('adm');
+    toast('Admin paneliga xush kelibsiz! 👑', 'ok');
+    go('admin');
+  } else {
+    showErr(err, 'Login yoki parol noto\'g\'ri!');
+  }
+}
+
+function doLogout(){
+  const FB=window._FB;
+  if(FB && window.FIREBASE_READY && FB.auth.currentUser) FB.signOut(FB.auth);
+  CU=null; isAdmin=false; setNav();
+  toast('Chiqildi. Qaytib keling! 👋', 'ok');
+  go('home');
+}
+
+function fbErr(code){
+  const m = { 'auth/wrong-password':'Parol noto\'g\'ri', 'auth/user-not-found':'Foydalanuvchi topilmadi', 'auth/email-already-in-use':'Bu email allaqachon ro\'yxatda', 'auth/weak-password':'Parol juda zaif (min 6 belgi)', 'auth/invalid-email':'Email formati noto\'g\'ri', 'auth/popup-closed-by-user':'Oyna yopildi', 'auth/account-exists-with-different-credential':'Bu email boshqa usul bilan ro\'yxatdan o\'tgan', 'auth/invalid-credential':'Noto\'g\'ri ma\'lumotlar' };
+  return m[code] || 'Xatolik yuz berdi. Qayta urinib ko\'ring.';
+}
+
+function pwBar(v){
+  const b=document.getElementById('pw-b'); if(!b) return;
+  const n=v.length;
+  if(!n){ b.style.width='0'; b.style.background='transparent'; return; }
+  if(n<4){ b.style.width='30%'; b.style.background='var(--rose)'; }
+  else if(n<7){ b.style.width='65%'; b.style.background='var(--gold)'; }
+  else { b.style.width='100%'; b.style.background='#34d399'; }
+}
+
+/* ══════════════════════════════════════════════════════════
+   HOME
+══════════════════════════════════════════════════════════ */
+const HBG_IMGS = [
+  'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1600&q=80&fit=crop',
+  'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1600&q=80&fit=crop',
+  'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=1600&q=80&fit=crop',
+];
+let bgIdx = 0;
+
+function renderHome(){
+  const bg = document.getElementById('hero-bg');
+  bg.style.backgroundImage = `url('${HBG_IMGS[bgIdx%HBG_IMGS.length]}')`;
+  bgIdx++;
+  document.getElementById('home-grid').innerHTML = PP().filter(p=>p.status==='active').slice(0,3).map(pCard).join('') || '<div class="empty" style="grid-column:1/-1"><span>📭</span>Hali portfolio yo\'q</div>';
+  animN('st-u', UU().length+12000);
+  animN('st-p', PP().length+48000);
+  animN('st-m', MM().length+8900);
+}
+
+function animN(id,target){
+  const el=document.getElementById(id); if(!el) return;
+  let c=0; const step=Math.ceil(target/60);
+  const iv=setInterval(()=>{ c=Math.min(c+step,target); el.textContent=c.toLocaleString()+'+'; if(c>=target) clearInterval(iv); },22);
+}
+
+/* ══════════════════════════════════════════════════════════
+   EXPLORE
+══════════════════════════════════════════════════════════ */
+function renderEx(){
+  let pp = PP().filter(p=>p.status==='active');
+  const q = (document.getElementById('srch')?.value||'').toLowerCase();
+  if(curCat!=='all') pp=pp.filter(p=>p.cat===curCat);
+  if(q) pp=pp.filter(p=>p.title.toLowerCase().includes(q)||(p.tags||[]).some(t=>t.toLowerCase().includes(q)));
+  document.getElementById('ex-grid').innerHTML = pp.map(pCard).join('') || '<div class="empty" style="grid-column:1/-1"><span>🔍</span>Hech narsa topilmadi</div>';
+}
+
+function setCat(c,btn){ curCat=c; document.querySelectorAll('.ff').forEach(b=>b.classList.remove('act')); btn.classList.add('act'); renderEx(); }
+
+/* ══════════════════════════════════════════════════════════
+   CARD
+══════════════════════════════════════════════════════════ */
+function pCard(p, own=false){
+  const u = GU(p.uid);
+  const tags=(p.tags||[]).map(t=>`<span class="ptag">${t}</span>`).join('');
+  const av=u.avatar?`<img src="${u.avatar}" alt="">`:u.name[0]||'?';
+  const img=p.img||'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&h=380&fit=crop';
+  return `<div class="pcard" onclick="${own?'':'viewPort(\''+p.id+'\')'}">
+    <div class="pcard-img">
+      <img src="${img}" alt="${p.title}" loading="lazy">
+      <div class="pcard-img-ov"></div>
+      <div class="pcard-cat">${p.cat}</div>
+    </div>
+    <div class="pcard-body">
+      <div class="ptags">${tags}</div>
+      <h3>${p.title}</h3>
+      <p>${p.desc}</p>
+    </div>
+    <div class="pcard-foot">
+      <div class="pauth">
+        <div class="pauth-av">${av}</div>
+        <div><div class="pauth-name">${u.name}</div><div class="pauth-role">${u.role||''}</div></div>
+      </div>
+      ${own
+        ? `<button class="pmsg" style="background:rgba(244,63,94,.1);border-color:rgba(244,63,94,.25);color:var(--rose)" onclick="event.stopPropagation();delPort('${p.id}')">O'chir</button>`
+        : `<button class="pmsg" onclick="event.stopPropagation();openMsgTo('${u.id}','${u.name}')">✉ Yozish</button>`}
+    </div>
+  </div>`;
+}
+
+function viewPort(pid){
+  const p=PP().find(x=>x.id===pid); if(!p) return;
+  const u=GU(p.uid);
+  const pp=PP(); const i=pp.findIndex(x=>x.id===pid);
+  if(i>=0){ pp[i].views=(pp[i].views||0)+1; DB.s('portfolios',pp); }
+  const tags=(p.tags||[]).map(t=>`<span class="ptag">${t}</span>`).join('');
+  const av=u.avatar?`<img src="${u.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:u.name[0];
+  document.getElementById('pv-m').innerHTML=`
+    <img src="${p.img}" alt="${p.title}" style="width:calc(100% + 4.5rem);margin:-2.25rem -2.25rem 1.5rem;height:260px;object-fit:cover;border-radius:20px 20px 0 0">
+    <div class="ptags" style="margin-bottom:12px">${tags}</div>
+    <h2 style="font-family:var(--ff-display);font-size:26px;font-weight:600;margin-bottom:8px;color:var(--pearl)">${p.title}</h2>
+    <p style="color:var(--fog);font-size:13px;line-height:1.75;margin-bottom:1.25rem;font-weight:300">${p.desc}</p>
+    ${p.url?`<a href="${p.url}" target="_blank" style="color:var(--gold);font-size:12px;text-decoration:none;font-family:var(--ff-mono);letter-spacing:.5px;display:inline-block;margin-bottom:1.25rem">↗ Loyihani Ko'rish</a><br>`:''}
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+      <div style="display:flex;align-items:center;gap:12px;cursor:pointer" onclick="closeM('pv');viewProfile('${u.id}')">
+        <div style="width:42px;height:42px;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,var(--violet),var(--rose));display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;border:2px solid var(--gold)">${av}</div>
+        <div><div style="font-size:13px;font-weight:600;color:var(--pearl)">${u.name}</div><div style="font-size:11px;color:var(--fog);font-family:var(--ff-mono)">${u.role}</div></div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span style="font-size:11px;color:var(--fog);font-family:var(--ff-mono)">👁 ${p.views||0}</span>
+        <button class="pmsg" onclick="closeM('pv');openMsgTo('${u.id}','${u.name}')">✉ Xabar</button>
+      </div>
+    </div>`;
+  openM('pv');
+}
+
+function viewProfile(uid){
+  const u=UU().find(x=>x.id===uid); if(!u) return;
+  const pp=PP().filter(p=>p.uid===uid&&p.status==='active');
+  const av=u.avatar?`<img src="${u.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:u.name[0];
+  document.getElementById('pv-body').innerHTML=`
+    <div class="pv-hero">
+      <div class="pv-bg" style="background-image:url('${pp[0]?.img||'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=60&fit=crop'}')"></div>
+      <div class="pv-content">
+        <div class="pv-av">${av}</div>
+        <div style="flex:1">
+          <div class="pv-name">${u.name}</div>
+          <div class="pv-role">${u.role||'Creative Professional'}</div>
+          ${u.bio?`<div class="pv-bio">${u.bio}</div>`:''}
+          <div class="pv-links">
+            ${u.github?`<span class="pv-lnk" onclick="window.open('${u.github}')">↗ GitHub</span>`:''}
+            ${u.linkedin?`<span class="pv-lnk" onclick="window.open('${u.linkedin}')">↗ LinkedIn</span>`:''}
+          </div>
+        </div>
+        <button class="pv-msg" onclick="openMsgTo('${u.id}','${u.name}')">✉ Xabar Yuborish</button>
+      </div>
+    </div>
+    <div style="font-family:var(--ff-display);font-size:22px;font-weight:600;margin-bottom:1.5rem;color:var(--pearl)">${u.name} <em style="color:var(--gold2)">portfoliolari</em></div>
+    <div class="pgrid">${pp.map(p=>pCard(p)).join('')||'<div class="empty" style="grid-column:1/-1"><span>📭</span>Hali portfolio yo\'q</div>'}</div>`;
+  go('profile');
+}
+
+/* ══════════════════════════════════════════════════════════
+   MESSAGES
+══════════════════════════════════════════════════════════ */
+function openMsgTo(uid,name){
+  if(!CU){ toast('Xabar yuborish uchun kiring!','err'); openM('login'); return; }
+  msgTarget=uid;
+  document.getElementById('msg-to').textContent = name+' ga xabar yuboring';
+  openM('msg');
+}
+
+function sendMsg(){
+  if(!CU){ openM('login'); return; }
+  const sb=document.getElementById('mg-sb').value.trim(),
+        bd=document.getElementById('mg-bd').value.trim();
+  if(!sb||!bd){ toast('Barcha maydonlarni to\'ldiring!','err'); return; }
+  const mm=MM();
+  mm.push({ id:'m'+Date.now(), from:CU.id, to:msgTarget||'', subject:sb, body:bd, time:Date.now(), read:false });
+  DB.s('messages',mm);
+  closeM('msg');
+  document.getElementById('mg-sb').value='';
+  document.getElementById('mg-bd').value='';
+  toast('Xabar yuborildi! ✈', 'ok');
+  if(document.getElementById('p-dashboard').classList.contains('on')) renderMsgs();
+}
+
+/* ══════════════════════════════════════════════════════════
+   DASHBOARD
+══════════════════════════════════════════════════════════ */
+function renderDash(){
+  if(!CU) return;
+  const u=UU().find(x=>x.id===CU.id)||CU; CU=u;
+  const avEl=document.getElementById('d-av');
+  avEl.innerHTML=u.avatar?`<img src="${u.avatar}" alt="">`:u.name[0];
+  document.getElementById('d-nm').textContent=u.name;
+  document.getElementById('d-rl').textContent='@'+u.name.toLowerCase().replace(/\s+/g,'_');
+  const myP=PP().filter(p=>p.uid===u.id),
+        myM=MM().filter(m=>m.to===u.id),
+        unr=myM.filter(m=>!m.read).length;
+  document.getElementById('d-pc').textContent=myP.length;
+  document.getElementById('d-vc').textContent=(u.views||0).toLocaleString();
+  document.getElementById('d-mc').textContent=myM.length;
+  document.getElementById('d-cc').textContent=(u.conns||[]).length;
+  const mb=document.getElementById('mb'); mb.textContent=unr; mb.style.display=unr?'inline':'none';
+
+  document.getElementById('ov-sc').innerHTML=`
+    <div class="sc"><div class="sc-n" style="color:var(--gold2)">${myP.length}</div><div class="sc-l">Loyihalar</div></div>
+    <div class="sc"><div class="sc-n" style="color:#34d399">${(u.views||0).toLocaleString()}</div><div class="sc-l">Ko'rishlar</div></div>
+    <div class="sc"><div class="sc-n" style="color:var(--rose)">${myM.length}</div><div class="sc-l">Xabarlar</div>${unr?`<div class="sc-d" style="color:var(--rose);font-family:var(--ff-mono);font-size:11px">${unr} yangi</div>`:''}</div>
+    <div class="sc"><div class="sc-n" style="color:var(--cyan)">${(u.conns||[]).length}</div><div class="sc-l">Ulanishlar</div></div>`;
+
+  document.getElementById('ov-ms').innerHTML=myM.slice(-3).reverse().map(msgCard).join('')||'<div class="empty"><span>📭</span>Hali xabar yo\'q</div>';
+  renderMyP(); renderConns(); renderMsgs(); fillSett();
+}
+
+function renderMyP(){
+  if(!CU) return;
+  document.getElementById('my-pg').innerHTML = PP().filter(p=>p.uid===CU.id).map(p=>pCard(p,true)).join('')
+    || '<div class="empty" style="grid-column:1/-1"><span>📭</span>Hali portfolio yo\'q. Birinchisini qo\'shing!</div>';
+}
+
+function renderConns(){
+  if(!CU) return;
+  const CONNS=[
+    {id:'github',  n:'GitHub',    img:'https://github.githubassets.com/favicons/favicon.svg',                                              d:'Kod omborlari'},
+    {id:'linkedin',n:'LinkedIn',  img:'https://static.licdn.com/aero-v1/sc/h/al2o9zrvru7ded5fy8c2r1rmt',                                  d:'Professional'},
+    {id:'behance', n:'Behance',   img:'https://a5.behance.net/2acd763b00e3c02b10a9e97dad0d5bb4b9ff5e7d/img/site/favicon-new.ico?cb=264615',d:'Dizayn portfeli'},
+    {id:'dribbble',n:'Dribbble',  img:'https://cdn.dribbble.com/assets/favicon-63b2f0c12a5df678b7bec7604938ce79e9f51316d78c6f5e3decc8cddcfc2ae1.ico',d:'UI inspiratsiya'},
+    {id:'instagram',n:'Instagram',img:'https://static.cdninstagram.com/rsrc.php/v3/yR/r/lam-fZmwmvn.png',                                  d:'Foto & video'},
+    {id:'figma',   n:'Figma',     img:'https://static.figma.com/app/icon/1/favicon.ico',                                                   d:'Dizayn asbobi'},
+    {id:'youtube', n:'YouTube',   img:'https://www.youtube.com/favicon.ico',                                                               d:'Video kontent'},
+    {id:'gitlab',  n:'GitLab',    img:'https://about.gitlab.com/nuxt-images/ico/favicon.ico',                                              d:'DevOps'},
+  ];
+  const act=new Set(CU.conns||[]);
+  document.getElementById('cn-grid').innerHTML=CONNS.map(c=>`
+    <div class="cc">
+      <div class="cc-ic"><img src="${c.img}" onerror="this.style.display='none'" alt="${c.n}"></div>
+      <div class="cc-n">${c.n}</div>
+      <div class="cc-d">${c.d}</div>
+      <div class="cc-s ${act.has(c.id)?'con':'dis'}">${act.has(c.id)?'● Ulangan':'○ Ulanmagan'}</div>
+      <button class="cbtn ${act.has(c.id)?'d':'c'}" onclick="toggleConn('${c.id}')">${act.has(c.id)?'Uzish':'Ulash'}</button>
+    </div>`).join('');
+}
+
+function toggleConn(id){
+  if(!CU) return;
+  const uu=UU(); const i=uu.findIndex(u=>u.id===CU.id); if(i<0) return;
+  const s=new Set(uu[i].conns||[]);
+  if(s.has(id)){ s.delete(id); toast(id+' uzildi','ok'); }
+  else          { s.add(id);   toast(id+' ulandi! ✓','ok'); }
+  uu[i].conns=[...s]; DB.s('users',uu); CU=uu[i];
+  renderConns(); document.getElementById('d-cc').textContent=CU.conns.length;
+}
+
+function renderMsgs(){
+  if(!CU) return;
+  const mm=MM().filter(m=>m.to===CU.id);
+  const all=MM(); all.forEach(m=>{ if(m.to===CU.id) m.read=true; }); DB.s('messages',all);
+  document.getElementById('ms-list').innerHTML=mm.length?mm.reverse().map(msgCard).join(''):'<div class="empty"><span>📭</span>Hali xabar yo\'q</div>';
+  document.getElementById('mb').style.display='none';
+}
+
+function msgCard(m){
+  const s=GU(m.from);
+  const av=s.avatar?`<img src="${s.avatar}" alt="">`:s.name[0];
+  return `<div class="mi">
+    ${!m.read?'<div class="udot"></div>':''}
+    <div class="mi-av">${av}</div>
+    <div class="mi-b">
+      <div class="mi-h"><span class="mi-f">${s.name}</span><span class="mi-t">${fmtT(m.time)}</span></div>
+      <div class="mi-sbj">${m.subject}</div>
+      <div class="mi-txt">${m.body}</div>
+      <span class="mi-rep" onclick="openMsgTo('${m.from}','${s.name}')">Javob berish →</span>
+    </div>
+  </div>`;
+}
+
+function fmtT(ts){
+  const d=Date.now()-ts;
+  if(d<60e3) return 'Hozirgina';
+  if(d<3600e3) return Math.floor(d/60e3)+' daq. oldin';
+  if(d<86400e3) return Math.floor(d/3600e3)+' soat oldin';
+  return Math.floor(d/86400e3)+' kun oldin';
+}
+
+function addPort(){
+  if(!CU) return;
+  const t=document.getElementById('np-t').value.trim();
+  if(!t){ toast('Loyiha nomini kiriting!','err'); return; }
+  const c=document.getElementById('np-c').value;
+  const catImgs={
+    dev:    'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=600&h=380&fit=crop',
+    design: 'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=600&h=380&fit=crop',
+    photo:  'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?w=600&h=380&fit=crop',
+    video:  'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?w=600&h=380&fit=crop',
+    other:  'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&h=380&fit=crop',
+  };
+  const imgData=document.getElementById('f-img')._prev||'';
+  const pp=PP();
+  pp.push({ id:'p'+Date.now(), uid:CU.id, title:t,
+    desc:document.getElementById('np-d').value.trim()||'Yangi loyiha',
+    img:imgData||catImgs[c], tags:document.getElementById('np-tg').value.split(',').map(x=>x.trim()).filter(Boolean),
+    cat:c, url:document.getElementById('np-u').value.trim(), views:0, created:Date.now(), status:'active' });
+  DB.s('portfolios',pp);
+  ['np-t','np-d','np-tg','np-u'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('up-prev').innerHTML='';
+  document.getElementById('f-img')._prev='';
+  toast('Portfolio muvaffaqiyatli qo\'shildi! 🎉', 'ok');
+  tab('mp', document.querySelectorAll('.smi')[1]);
+  renderMyP();
+  document.getElementById('d-pc').textContent=PP().filter(p=>p.uid===CU.id).length;
+}
+
+function delPort(pid){
+  if(!confirm('Portfolioni o\'chirishni tasdiqlaysizmi?')) return;
+  DB.s('portfolios', PP().filter(p=>p.id!==pid));
+  toast('Portfolio o\'chirildi','ok'); renderMyP();
+  document.getElementById('d-pc').textContent=PP().filter(p=>p.uid===CU.id).length;
+}
+
+function prevImg(inp){
+  const f=inp.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    inp._prev=e.target.result;
+    document.getElementById('up-prev').innerHTML=`<img src="${e.target.result}" style="width:100%;height:140px;object-fit:cover;border-radius:var(--rs);margin-top:14px">`;
+  };
+  r.readAsDataURL(f);
+}
+
+function changeAv(inp){
+  const f=inp.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    const uu=UU(); const i=uu.findIndex(u=>u.id===CU.id);
+    if(i>=0){ uu[i].avatar=e.target.result; DB.s('users',uu); CU=uu[i]; }
+    document.getElementById('set-av').innerHTML=`<img src="${e.target.result}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;
+    document.getElementById('d-av').innerHTML=`<img src="${e.target.result}" alt="">`;
+    document.getElementById('nv-av').innerHTML=`<img src="${e.target.result}" alt="">`;
+    toast('Rasm yangilandi! ✓','ok');
+  };
+  r.readAsDataURL(f);
+}
+
+function fillSett(){
+  const u=CU||{};
+  document.getElementById('s-nm').value=u.name||'';
+  document.getElementById('s-rl').value=u.role||'';
+  document.getElementById('s-bi').value=u.bio||'';
+  document.getElementById('s-gh').value=u.github||'';
+  document.getElementById('s-li').value=u.linkedin||'';
+  const av=document.getElementById('set-av');
+  av.innerHTML=u.avatar?`<img src="${u.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:(u.name||'?')[0];
+}
+
+function saveSett(){
+  if(!CU) return;
+  const uu=UU(); const i=uu.findIndex(u=>u.id===CU.id); if(i<0) return;
+  uu[i].name   = document.getElementById('s-nm').value || uu[i].name;
+  uu[i].role   = document.getElementById('s-rl').value;
+  uu[i].bio    = document.getElementById('s-bi').value;
+  uu[i].github = document.getElementById('s-gh').value;
+  uu[i].linkedin = document.getElementById('s-li').value;
+  DB.s('users',uu); CU=uu[i];
+  document.getElementById('d-nm').textContent=CU.name;
+  document.getElementById('nv-nm').textContent=CU.name;
+  toast('Sozlamalar saqlandi! ✓','ok');
+}
+
+/* ══════════════════════════════════════════════════════════
+   ADMIN
+══════════════════════════════════════════════════════════ */
+function renderAdmin(){
+  const uu=UU(), pp=PP(), mm=MM();
+  document.getElementById('a-sc').innerHTML=`
+    <div class="sc"><div class="sc-n" style="color:var(--gold2)">${uu.length}</div><div class="sc-l">Foydalanuvchilar</div></div>
+    <div class="sc"><div class="sc-n" style="color:#34d399">${pp.length}</div><div class="sc-l">Portfoliolar</div></div>
+    <div class="sc"><div class="sc-n" style="color:var(--rose)">${mm.length}</div><div class="sc-l">Xabarlar</div></div>
+    <div class="sc"><div class="sc-n" style="color:var(--cyan)">${pp.filter(p=>p.status==='active').length}</div><div class="sc-l">Faol</div></div>`;
+  const acts=[
+    ...pp.slice(-4).map(p=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--edge);font-size:12px;color:var(--fog)"><span>${GU(p.uid).name} → <b style="color:var(--pearl)">${p.title}</b></span><span style="font-family:var(--ff-mono);font-size:10px">${fmtT(p.created)}</span></div>`),
+    ...mm.slice(-2).map(m=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--edge);font-size:12px;color:var(--fog)"><span>${GU(m.from).name} xabar yubordi</span><span style="font-family:var(--ff-mono);font-size:10px">${fmtT(m.time)}</span></div>`),
+  ].slice(0,6);
+  document.getElementById('a-act').innerHTML=acts.join('')||'<div class="empty"><span>📋</span>Faoliyat yo\'q</div>';
+  renderAU(); renderAP(); renderAM();
+}
+
+function renderAU(){
+  const q=(document.getElementById('au-s')?.value||'').toLowerCase();
+  let uu=UU(); if(q) uu=uu.filter(u=>u.name.toLowerCase().includes(q)||u.email.toLowerCase().includes(q));
+  document.getElementById('au-w').innerHTML=`<table class="atbl">
+    <thead><tr><th>#</th><th>Foydalanuvchi</th><th>Email</th><th>Portfolio</th><th>Status</th><th>Amal</th></tr></thead>
+    <tbody>${uu.map((u,i)=>`<tr id="aur-${u.id}">
+      <td style="color:var(--fog);font-family:var(--ff-mono)">${i+1}</td>
+      <td><div style="display:flex;align-items:center;gap:10px">
+        ${u.avatar?`<img src="${u.avatar}" style="width:28px;height:28px;border-radius:50%;object-fit:cover">`:`<div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--rose));display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff">${u.name[0]}</div>`}
+        <div><div style="font-size:13px;font-weight:500">${u.name}</div><div style="font-size:11px;color:var(--fog);font-family:var(--ff-mono)">${u.role||'—'}</div></div>
+      </div></td>
+      <td style="color:var(--fog);font-size:12px;font-family:var(--ff-mono)">${u.email}</td>
+      <td style="text-align:center;font-family:var(--ff-mono)">${PP().filter(p=>p.uid===u.id).length}</td>
+      <td><span class="pill p-a">Faol</span></td>
+      <td><button class="abtn" onclick="aDelU('${u.id}')">O'chir</button></td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function renderAP(){
+  document.getElementById('ap-w').innerHTML=`<table class="atbl">
+    <thead><tr><th>#</th><th>Rasm</th><th>Sarlavha</th><th>Muallif</th><th>Ko'rishlar</th><th>Status</th><th>Amal</th></tr></thead>
+    <tbody>${PP().map((p,i)=>`<tr id="apr-${p.id}">
+      <td style="color:var(--fog);font-family:var(--ff-mono)">${i+1}</td>
+      <td><img src="${p.img}" style="width:52px;height:36px;object-fit:cover;border-radius:6px"></td>
+      <td style="font-size:13px;font-weight:500;max-width:200px">${p.title}</td>
+      <td style="font-size:12px;color:var(--fog)">${GU(p.uid).name}</td>
+      <td style="font-size:12px;color:var(--fog);font-family:var(--ff-mono)">${p.views||0}</td>
+      <td><span class="pill ${p.status==='active'?'p-a':'p-b'}">${p.status==='active'?'Faol':'Yashirin'}</span></td>
+      <td>
+        <button class="abtn ok" onclick="aTogP('${p.id}')">${p.status==='active'?'Yashir':'Ko\'rsat'}</button>
+        <button class="abtn" onclick="aDelP('${p.id}')">O'chir</button>
+      </td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function renderAM(){
+  document.getElementById('am-l').innerHTML=MM().slice().reverse().map(m=>{
+    const s=GU(m.from), t=GU(m.to);
+    const av=s.avatar?`<img src="${s.avatar}" alt="">`:s.name[0];
+    return `<div class="mi" id="amr-${m.id}">
+      <div class="mi-av">${av}</div>
+      <div class="mi-b">
+        <div class="mi-h"><span class="mi-f">${s.name} <span style="color:var(--fog)">→</span> ${t.name}</span><span class="mi-t">${fmtT(m.time)}</span></div>
+        <div class="mi-sbj">${m.subject}</div>
+        <div class="mi-txt">${m.body}</div>
+        <button class="abtn" style="margin-top:8px" onclick="aDelM('${m.id}')">O'chir</button>
+      </div>
+    </div>`;
+  }).join('')||'<div class="empty"><span>📭</span>Xabar yo\'q</div>';
+}
+
+function aDelU(uid){
+  if(!confirm('Foydalanuvchini o\'chirishni tasdiqlaysizmi?')) return;
+  DB.s('users', UU().filter(u=>u.id!==uid));
+  DB.s('portfolios', PP().filter(p=>p.uid!==uid));
+  document.getElementById('aur-'+uid)?.remove();
+  toast('Foydalanuvchi o\'chirildi','ok'); renderAdmin();
+}
+function aTogP(pid){
+  const pp=PP(); const i=pp.findIndex(p=>p.id===pid); if(i<0) return;
+  pp[i].status=pp[i].status==='active'?'hidden':'active'; DB.s('portfolios',pp);
+  toast('Portfolio holati o\'zgartirildi','ok'); renderAP();
+}
+function aDelP(pid){
+  if(!confirm('Portfolioni o\'chirishni tasdiqlaysizmi?')) return;
+  DB.s('portfolios', PP().filter(p=>p.id!==pid));
+  document.getElementById('apr-'+pid)?.remove();
+  toast('Portfolio o\'chirildi','ok');
+}
+function aDelM(mid){
+  DB.s('messages', MM().filter(m=>m.id!==mid));
+  document.getElementById('amr-'+mid)?.remove();
+  toast('Xabar o\'chirildi','ok');
+}
+function saveASett(){
+  const adm=DB.g('admin')||{login:'admin',pass:'admin123'};
+  adm.sitename=document.getElementById('se-nm').value;
+  const np=document.getElementById('se-pw').value;
+  if(np&&np.length>=4) adm.pass=np;
+  DB.s('admin',adm);
+  document.querySelector('.logo').innerHTML=adm.sitename.replace('.','.<em>')+''+(adm.sitename.includes('.')?'</em>':'');
+  document.getElementById('se-pw').value='';
+  toast('Sozlamalar saqlandi! ✓','ok');
+}
+
+/* ══════════════════════════════════════════════════════════
+   UI HELPERS
+══════════════════════════════════════════════════════════ */
+function tab(n,el){
+  document.querySelectorAll('#p-dashboard .cp').forEach(p=>p.classList.remove('act'));
+  document.getElementById('cp-'+n).classList.add('act');
+  document.querySelectorAll('#p-dashboard .smi').forEach(i=>i.classList.remove('act'));
+  el.classList.add('act');
+  if(n==='ms') renderMsgs();
+  if(n==='mp') renderMyP();
+  if(n==='cn') renderConns();
+  if(n==='st') fillSett();
+}
+function atab(n,el){
+  document.querySelectorAll('#p-admin .cp').forEach(p=>p.classList.remove('act'));
+  document.getElementById('cp-'+n).classList.add('act');
+  document.querySelectorAll('#p-admin .smi').forEach(i=>i.classList.remove('act'));
+  el.classList.add('act');
+}
+function openM(n){ document.getElementById('m-'+n).classList.add('open'); }
+function closeM(n){ document.getElementById('m-'+n).classList.remove('open'); }
+function sw(a,b){ closeM(a); setTimeout(()=>openM(b),220); }
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('open'); }));
+
+function showErr(el,msg){ if(!el) return; el.textContent=msg; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),5000); }
+function setBtnLoading(id,on){
+  const b=document.getElementById(id); if(!b) return;
+  if(on){ b._orig=b.textContent; b.disabled=true; b.textContent='⏳ Yuklanmoqda...'; }
+  else   { b.disabled=false; b.textContent=b._orig||'Kirish'; }
+}
+
+let _tt;
+function toast(msg,type){
+  clearTimeout(_tt);
+  const t=document.getElementById('toast');
+  document.getElementById('t-i').textContent=type==='ok'?'✅':'❌';
+  document.getElementById('t-m').textContent=msg;
+  t.className='toast on'+(type==='err'?' err':'');
+  _tt=setTimeout(()=>t.classList.remove('on'),3400);
+}
+
+/* ══════════════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════════════ */
+seed();
+setNav();
+renderHome();
+</script>
+</body>
+</html>
